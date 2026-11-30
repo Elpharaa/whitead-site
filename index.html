@@ -2001,12 +2001,14 @@ const MGAMES=[
 (function(){
   const NL=(a,b,step,lab,arrow,place,show)=>{const n=Math.round((b-a)/step),X=v=>40+(v-a)/(b-a)*920;let h=`<line x1="20" y1="110" x2="985" y2="110" style="stroke:#2b2b2b;stroke-width:5;stroke-linecap:round"/><path d="M972 98 L992 110 L972 122" style="fill:none;stroke:#2b2b2b;stroke-width:5;stroke-linecap:round;stroke-linejoin:round"/>`;
     for(let i=0;i<=n;i++){const v=a+i*step,x=X(v),L=lab.includes(v);h+=`<line x1="${x}" y1="${L?84:94}" x2="${x}" y2="${L?136:126}" style="stroke:#2b2b2b;stroke-width:${L?5:3}"/>`;
-      if(L)h+=`<text x="${x}" y="178" text-anchor="middle" style="font:800 38px var(--display),sans-serif;fill:#2b2b2b">${v}</text>`;
+      if(L)h+=`<text x="${x}" y="178" text-anchor="middle" style="font:800 ${Math.min(38,Math.round(920/n*.62))}px var(--display),sans-serif;fill:#2b2b2b">${v}</text>`;
       if(place)h+=`<rect class="nlt" data-v="${v}" x="${x-460/n}" y="40" width="${920/n}" height="150" style="fill:transparent;cursor:pointer"/>`}
     if(arrow!=null){const x=X(arrow);h+=`<path d="M${x} 78 L${x-16} 44 L${x-6} 44 L${x-6} 14 L${x+6} 14 L${x+6} 44 L${x+16} 44Z" style="fill:#e8574c;stroke:#2b2b2b;stroke-width:3;stroke-linejoin:round"/>`}
     if(show!=null){const x=X(show);h+=`<circle class="nlmark" cx="${x}" cy="110" r="14" style="fill:#8cc152;stroke:#2b2b2b;stroke-width:3"/>`}
     return `<div class="mnl"><svg viewBox="0 0 1000 200" style="width:100%;display:block">${h}</svg></div>`};
-  const setup=d=>{const t=MR(0,2);
+  /* les deux premiers traits sont toujours écrits : on voit de combien on avance à chaque trait */
+  const setup=d=>{const L=setup0(d);L.lab=[...new Set([L.a,L.a+L.step,...L.lab])];return L};
+  const setup0=d=>{const t=MR(0,2);
     if(d===1)return {a:0,b:10,step:1,lab:t===0?[0,5,10]:[0,10]};
     if(d===2){if(t===0)return {a:0,b:20,step:1,lab:[0,10,20]};if(t===1){const a=10;return {a,b:30,step:1,lab:[10,20,30]}}return {a:0,b:50,step:5,lab:[0,50]}}
     if(t===0){const a=MR(2,7)*10;return {a,b:a+20,step:1,lab:[a,a+20]}}if(t===1)return {a:0,b:100,step:10,lab:[0,100]};return {a:0,b:100,step:5,lab:[0,50,100]}};
