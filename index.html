@@ -1881,7 +1881,7 @@ const MGAMES=[
 {dom:"Nombres",id:"compter",n:"Combien ?",ico:()=>mObj("pomme",3),q(d){const k=MPICK(MOBJ),n=d===1?MR(1,5):d===2?MR(4,10):MR(9,20);
   return {say:["_m_combien"],txt:"Compte. Combien y en a-t-il ?",html:`<div class="mobjs">${mRows(k,n)}</div>`,ans:n,pad:d===3,choices:d<3?mChoices(n,1,d===1?6:12):null,after:[NK(n)]}}},
 {dom:"Nombres",id:"file",n:"La file des nombres",ico:()=>`<span class="mfi">5 6 <b>?</b></span>`,q(d){const step=d===3?MPICK([1,2,5,10]):1,down=d>=2&&Math.random()<.35,len=6,
-  max=d===1?10:d===2?30:100;let st=step===1?MR(down?len:0,max-(down?0:len-1)):step*MR(0,Math.floor(max/step)-len+1);if(down&&step===1)st=MR(len-1,max);
+  max=d===1?10:d===2?30:100;const top=Math.floor(max/step),st=step*(down?MR(len-1,top):MR(0,top-len+1));
   const seq=Array.from({length:len},(_,i)=>down?st-i*step:st+i*step).filter(x=>x>=0);const hole=MR(1,seq.length-1),ans=seq[hole];
   return {say:["_m_file"],txt:"Quel nombre manque sur la file ?",html:`<div class="mline">${seq.map((x,i)=>`<span class="mcell${i===hole?" hole":""}">${i===hole?"?":x}</span>`).join("")}</div>`,
    ans,pad:d===3,choices:d<3?mChoices(ans,0,max):null,after:[NK(ans)]}}},
