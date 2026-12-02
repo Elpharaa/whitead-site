@@ -2275,6 +2275,15 @@ function wireDash(box,A,rows,cl,reload){const order={red:0,orange:1,blue:2,green
       if(act==="mis"&&F.length)return giveMission(studs,F,b);
       if(act==="del"){if(!confirm("Supprimer le groupe « "+g.name+" » ?"))return;await saveGroups(gs.filter(x=>x!==g)).catch(e=>alert(e.message));reload()}})})}
 
+
+/* Images du site : gardées sur l'appareil (cache du navigateur) avec un numéro de version.
+   On ne les retélécharge que si un administrateur en a changé une : beaucoup moins de trafic. */
+let IMGV=null;const IMGREQ=new Request("./__images__");
+async function imgCacheLoad(){try{const c=await caches.open("pompon-voix"),r=await c.match(IMGREQ);if(r){const o=await r.json();if(o&&o.d){if(!Object.keys(CUSTOM).length)CUSTOM=o.d;IMGV=o.v||null}}}catch(e){}
+  try{if(!IMGV&&localStorage.getItem("pompon-images-cache")){CUSTOM=LS("pompon-images-cache")||CUSTOM}}catch(e){}}
+async function imgCacheSave(d,v){CUSTOM=d||{};IMGV=v||null;try{const c=await caches.open("pompon-voix");await c.put(IMGREQ,new Response(JSON.stringify({v:IMGV,d:CUSTOM}),{headers:{"Content-Type":"application/json"}}))}catch(e){}
+  try{localStorage.removeItem("pompon-images-cache")}catch(e){}}
+async function stateRpc(tok){try{return await rpc("student_state2",{p_token:tok,p_imgv:IMGV||""})}catch(e){if(/student_state2|PGRST202|function|404/i.test(e.message||""))return await rpc("student_state",{p_token:tok});throw e}}
 /* Écran 1 : choix de la période (cadenas tant que la précédente n'est pas validée) */
 function periodsScreen(){
   document.body.classList.add("home");document.body.style.removeProperty("--pc");delete document.body.dataset.world;G=null;window.scrollTo(0,0);
@@ -3563,7 +3572,7 @@ function useStudent(st){let cache=LS("pompon-cache-"+st.id)||{};
   const lc=LS("pompon-look-"+st.id)||{},sl=st.look&&Object.keys(st.look).length?st.look:(lc.look||{});
   if(st.avatar&&st.look)LS("pompon-look-"+st.id,{av:st.avatar,look:sl}); /* gardé pour jouer sans internet */
   PROF={list:[{id:st.id,name:st.name,av:st.avatar||lc.av||st.av,look:sl,best:merged,lvl:st.lvl||cache.lvl||1,unlockAll:!!S().all}],cur:st.id};best=merged;LVL=me().lvl;
-  if(st.images){CUSTOM=st.images;LS("pompon-images-cache",CUSTOM)}
+  if(st.images){imgCacheSave(st.images,st.imgv)}
   applyGuide();
   {const q=LS("pompon-statq-"+st.id);STATQ=q&&q.u?{k:{},...q}:{u:{},w:{},c:{},k:{}};setTimeout(pushStats,3000)}
   if(Object.keys(cache.best||{}).some(k=>!((st.progress||{})[k]>=cache.best[k]))){PENDING_SAVE=true;pushSave()}}
@@ -3601,7 +3610,7 @@ async function rosterScreen(list){
   if(!CLASS_CODE)return classScreen();
   if(!list){app.innerHTML=head(false)+`<section class="who"><h2>Qui joue ?</h2><p class="step">Chargement…</p></section>`;
     try{list=await rpc("class_roster",{p_code:CLASS_CODE})}catch(e){
-      if(STU){useStudent({id:STU.id,name:STU.name,avatar:STU.av,progress:{},lvl:1,images:LS("pompon-images-cache")});lastWi=null;periodsScreen();return}
+      if(STU){useStudent({id:STU.id,name:STU.name,avatar:STU.av,progress:{},lvl:1});lastWi=null;periodsScreen();return}
       return classScreen("Pas de connexion internet.")}
     if(!list.length){CLASS_CODE="";LS("pompon-class",null);return classScreen("Cette classe n'existe plus.")}}
   const cname=list[0]&&list[0].class_name||"";
@@ -3628,7 +3637,7 @@ function picLogin(p){
     if(code.length<3)return;
     try{const tok=await rpc("student_login",{p_student:p.id,p_pics:code.join("-")});
       if(!tok){sndBad();document.getElementById("perr").textContent="Ce ne sont pas tes images. Réessaie !";const w=app.querySelector(".pslots");w.classList.remove("nope");void w.offsetWidth;w.classList.add("nope");setTimeout(()=>{code=[];slots()},700);return}
-      const st=await rpc("student_state",{p_token:tok});
+      const st=await stateRpc(tok);
       STU={token:tok,id:st.id,name:st.name,av:st.avatar,code:CLASS_CODE};LS("pompon-student",STU);
       useStudent(st);loadTCC();sndWin();if(!st.avatar)return firstAvatar();lastWi=null;periodsScreen();say(`Coucou ${me().name} ! Choisis ta période !`,"_pick")}
     catch(e){sndBad();document.getElementById("perr").textContent=/locked/.test(e.message)?"Trop d'essais. Attends 2 minutes.":"Pas de connexion internet.";setTimeout(()=>{code=[];slots()},700)}});
@@ -4286,7 +4295,8 @@ function contentScreen(){document.body.classList.add("home");G=null;SNDV.tab="TC
 }
 /* ===== Scènes : une image importée + 3 phrases (pour « Image et phrase ») ===== */
 let SCENES=(()=>{try{return LS("pompon-scenes")||[]}catch(e){return []}})();
-async function loadScenes(){try{const r=await sb("/rest/v1/site_scenes?select=id,period,image,sentences,answer&order=created_at");if(Array.isArray(r)){SCENES=r;try{LS("pompon-scenes",r)}catch(e){}}}catch(e){}}
+async function loadScenes(force){try{const ids=await sb("/rest/v1/site_scenes?select=id,created_at&order=created_at");const sig=JSON.stringify(ids);if(!force&&sig===LS("pompon-scenes-sig")&&SCENES.length===ids.length)return;
+  const r=await sb("/rest/v1/site_scenes?select=id,period,image,sentences,answer&order=created_at");if(Array.isArray(r)){SCENES=r;try{LS("pompon-scenes",r);LS("pompon-scenes-sig",sig)}catch(e){}}}catch(e){}}
 function shrinkScene(file){return new Promise((res,rej)=>{const r=new FileReader();r.onerror=rej;r.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{
   const S=520,sc=Math.min(1,S/Math.max(im.width,im.height)),w=Math.round(im.width*sc),h=Math.round(im.height*sc),c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);
   let d=c.toDataURL("image/webp",0.8);if(!d.startsWith("data:image/webp"))d=c.toDataURL("image/jpeg",0.8);res(d)};im.src=r.result};r.readAsDataURL(file)})}
@@ -4307,15 +4317,15 @@ function scenesScreen(wi){if(wi!=null)SCN.wi=wi;wi=SCN.wi;document.body.classLis
   document.getElementById("scsave").onclick=async()=>{const msg=document.getElementById("scmsg"),T=[...app.querySelectorAll(".sctxt")].map(x=>x.value.trim()),ok=+((app.querySelector("input[name=scok]:checked")||{}).value||0);
     if(!SCN.img){msg.textContent="Choisis d'abord une image.";return}if(T.some(t=>!t)){msg.textContent="Écris les 3 phrases.";return}
     const b=document.getElementById("scsave");b.disabled=true;b.textContent="Enregistrement…";
-    try{await tq("/rest/v1/site_scenes",{method:"POST",body:[{period:w.id,image:SCN.img,sentences:T,answer:ok}]});SCN.img=null;await loadScenes();scenesScreen()}
+    try{await tq("/rest/v1/site_scenes",{method:"POST",body:[{period:w.id,image:SCN.img,sentences:T,answer:ok}]});SCN.img=null;await loadScenes(true);scenesScreen()}
     catch(x){b.disabled=false;b.textContent="Ajouter la scène";msg.textContent=x.status===401||x.status===403?"Seuls les administrateurs du site peuvent ajouter des scènes.":"Pas enregistré ("+x.message+")."}};
-  app.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{if(!confirm("Supprimer cette scène ?"))return;try{await tq(`/rest/v1/site_scenes?id=eq.${b.dataset.del}`,{method:"DELETE"});await loadScenes();scenesScreen()}catch(x){document.getElementById("scmsg").textContent="Impossible de supprimer ("+x.message+")."}});
+  app.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{if(!confirm("Supprimer cette scène ?"))return;try{await tq(`/rest/v1/site_scenes?id=eq.${b.dataset.del}`,{method:"DELETE"});await loadScenes(true);scenesScreen()}catch(x){document.getElementById("scmsg").textContent="Impossible de supprimer ("+x.message+")."}});
   app.querySelectorAll(".sclist .slist").forEach(el=>el.onclick=e=>{const bt=e.target.closest("[data-a]");if(!bt)return;sndAct(bt.closest(".vrow").dataset.k,bt.dataset.a,bt)});
 }
 /* images du site (les mêmes pour toutes les classes) + droits d'administrateur du site */
 let SITE_ADMIN=false;
 async function loadTeacherImages(){setTimeout(()=>loadTCC(),1500);
-  try{const r=await sb("/rest/v1/site_images?select=key,data");CUSTOM={};r.forEach(x=>CUSTOM[x.key]=x.data);LS("pompon-images-cache",CUSTOM)}catch(e){}
+  try{let v=null;try{v=await sb("/rest/v1/rpc/site_images_ver",{method:"POST",body:{}})}catch(e){}if(!v||v!==IMGV||!Object.keys(CUSTOM).length){const r=await sb("/rest/v1/site_images?select=key,data");const d={};r.forEach(x=>d[x.key]=x.data);await imgCacheSave(d,v)}}catch(e){}
   applyGuide();
   try{SITE_ADMIN=!!(await tq("/rest/v1/rpc/is_site_admin",{method:"POST",body:{}}))}catch(e){SITE_ADMIN=false}
   try{await loadClasses()}catch(e){}}
@@ -4918,11 +4928,11 @@ async function boot(){
     if(window.caches)caches.open("pompon-sons").then(c=>c.keys().then(ks=>ks.forEach(r=>{const n=r.url.split("/audio/")[1]||"";if(!ABUND.includes(n.replace(".json","")))c.delete(r)}))).catch(()=>{});
   }
   loadScenes();  loadPeriod("memo");setTimeout(()=>loadPeriod("aide"),800);setTimeout(()=>loadPeriod("ferme"),1500);
-  try{CUSTOM=LS("pompon-images-cache")||{};applyGuide()}catch(e){}
+  try{await imgCacheLoad();applyGuide()}catch(e){}
   if(authFromLink())return;
   if(TEACH&&await tToken()){useTeacher();await loadTeacherImages();welcomeTeacher();return}
-  if(STU){try{const st=await rpc("student_state",{p_token:STU.token});if(st){useStudent(st);loadTCC();if(!st.avatar)return firstAvatar();lastWi=null;periodsScreen();say(`Coucou ${me().name} ! Choisis ta période !`,"_pick");return}STU=null;LS("pompon-student",null)}
-    catch(e){CUSTOM=LS("pompon-images-cache")||{};useStudent({id:STU.id,name:STU.name,avatar:STU.av,progress:{},lvl:1});loadTCC();lastWi=null;periodsScreen();netBadge(true);return}}
+  if(STU){try{const st=await stateRpc(STU.token);if(st){useStudent(st);loadTCC();if(!st.avatar)return firstAvatar();lastWi=null;periodsScreen();say(`Coucou ${me().name} ! Choisis ta période !`,"_pick");return}STU=null;LS("pompon-student",null)}
+    catch(e){useStudent({id:STU.id,name:STU.name,avatar:STU.av,progress:{},lvl:1});loadTCC();lastWi=null;periodsScreen();netBadge(true);return}}
   CLASS_CODE?rosterScreen():classScreen();
 }
 boot().catch(()=>{}).finally(()=>window.hideSplash&&window.hideSplash());
